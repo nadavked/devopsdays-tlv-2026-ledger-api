@@ -150,3 +150,51 @@ test_allow_staging_no_critical_findings if {
 test_allow_dev_without_security_scan if {
 	allow with input as base_dev
 }
+
+# --- Rule 6: PROD requires release-approval ---
+
+good_release_approval := {
+	"kind": "release-approval",
+	"verified": true,
+	"signer": "ci",
+	"predicate": {"approver": "Rita Release-Manager", "role": "Release Manager", "ticket": "CHG0012345", "tree": "abc123"},
+}
+
+base_prod := {
+	"stage": "PROD",
+	"expected_tree": "abc123",
+	"evidence": [good_build_identity, good_unit_test, good_security_scan, good_release_approval],
+}
+
+test_deny_prod_no_release_approval if {
+	result := deny with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan],
+	}
+	"no verified release-approval evidence" in result
+}
+
+test_allow_prod_with_release_approval if {
+	allow with input as base_prod
+}
+
+test_deny_prod_wrong_role if {
+	dev_approval := object.union(good_release_approval, {"predicate": {"approver": "Dave Dev", "role": "Developer", "ticket": "CHG0012345", "tree": "abc123"}})
+	result := deny with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan, dev_approval],
+	}
+	count([r | some r in result; startswith(r, "no release-approval by a Release Manager")]) == 1
+}
+
+test_allow_prod_wrong_role_plus_correct_role if {
+	dev_approval := object.union(good_release_approval, {"predicate": {"approver": "Dave Dev", "role": "Developer", "ticket": "CHG0012345", "tree": "abc123"}})
+	allow with input as {
+		"stage": "PROD",
+		"expected_tree": "abc123",
+		"evidence": [good_build_identity, good_unit_test, good_security_scan, dev_approval, good_release_approval],
+	}
+}
+
